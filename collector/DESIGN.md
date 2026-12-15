@@ -142,6 +142,14 @@ Configuration is loaded from a YAML file. The current example is
 - Kafka brokers/topic/SASL and producer tuning settings for Kafka outputs
 - static, inventory, Kubernetes, AWS IP ranges, DNS, and GeoIP enrichment settings
 
+With `-config-env-expand` (off by default), `$NAME` and `${NAME}` in the file
+are replaced with environment variables (`os.ExpandEnv`) before it is parsed, so
+secrets such as the Kafka SASL password can come from the environment instead of
+the file. Without the flag the file is read as written. With it, every `$` in
+the file is treated as a reference, and an unset variable expands to an empty
+string. The value is substituted into the YAML text, so a value with YAML syntax
+in it (quotes, `: `, ` #`) has to be quoted accordingly.
+
 ## Build
 
 The service is built with the existing Dockerfile.

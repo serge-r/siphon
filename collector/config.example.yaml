@@ -72,6 +72,8 @@ outputs:
       ping_timeout: 5s
       # SASL/PLAIN sends credentials in cleartext unless ssl.enabled is true.
       # Keep ssl.enabled: true whenever sasl.enabled: true in production.
+      # With -config-env-expand, values can be read from the environment, e.g.
+      # password: ${KAFKA_SASL_PASSWORD}.
       sasl:
         enabled: false
         username: user

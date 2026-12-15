@@ -20,7 +20,9 @@ func main() {
 	var configPath string
 	var printSchema bool
 	var showVersion bool
+	var configEnvExpand bool
 	flag.StringVar(&configPath, "config", "config.example.yaml", "path to YAML config")
+	flag.BoolVar(&configEnvExpand, "config-env-expand", false, "expand $NAME and ${NAME} in the config from environment variables before parsing")
 	flag.BoolVar(&printSchema, "print-schema", false, "print generated JSON Schema and exit")
 	flag.BoolVar(&showVersion, "version", false, "print version and exit")
 	flag.Parse()
@@ -30,7 +32,7 @@ func main() {
 		return
 	}
 
-	cfg, err := collector.LoadConfig(configPath)
+	cfg, err := collector.LoadConfig(configPath, configEnvExpand)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "load config: %v\n", err)
 		os.Exit(1)
