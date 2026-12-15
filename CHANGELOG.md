@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **collector:** the new `-config-env-expand` flag (off by default) expands
+  `$NAME` and `${NAME}` in the config from environment variables before it is
+  parsed, so secrets such as the Kafka SASL password no longer have to be
+  written into the config file. Without the flag the config is read as before.
+
 ## [0.1.2] - 2026-08-28
 
 ### Fixed

@@ -99,6 +99,13 @@ Run against a config file:
 ./siphon-collector -config config.example.yaml
 ```
 
+Expand `$NAME` / `${NAME}` in the config from the environment, e.g. to keep the
+Kafka SASL password out of the file:
+
+```sh
+KAFKA_SASL_PASSWORD=... ./siphon-collector -config config.yaml -config-env-expand
+```
+
 Print the generated JSON Schema and exit:
 
 ```sh

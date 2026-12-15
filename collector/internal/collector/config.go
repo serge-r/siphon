@@ -332,10 +332,15 @@ func (g *GeoIPEnrichmentConfig) UnmarshalYAML(value *yaml.Node) error {
 	return nil
 }
 
-func LoadConfig(path string) (Config, error) {
+// LoadConfig reads the YAML config at path. With expandEnv, $NAME and ${NAME}
+// references in it are replaced with environment variables before parsing.
+func LoadConfig(path string, expandEnv bool) (Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return Config{}, err
+	}
+	if expandEnv {
+		data = []byte(os.ExpandEnv(string(data)))
 	}
 
 	var cfg Config
