@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"os"
@@ -30,8 +31,13 @@ const (
 	ipfixSetHeaderLen  = 4
 	ipfixTemplateLen   = 4 + 7*4
 	ipfixFlowRecordLen = 4 + 4 + 2 + 2 + 1 + 8 + 8
-	maxUDPIPFIXLen     = 65507
-	maxMapEntries      = ^uint32(0)
+	ipfixOverheadLen   = ipfixHeaderLen + ipfixSetHeaderLen + ipfixTemplateLen + ipfixSetHeaderLen
+	minPacketSize      = ipfixOverheadLen + ipfixFlowRecordLen
+	maxPacketSize      = 65507 // largest UDP payload over IPv4
+	// Fits a 1500-byte MTU with room for tunnel headers, so packets are not
+	// fragmented: losing one IP fragment loses the whole datagram.
+	defaultPacketSize = 1400
+	maxMapEntries     = ^uint32(0)
 )
 
 const (
@@ -70,7 +76,9 @@ type config struct {
 	direction string
 	interval  time.Duration
 	maxFlows  uint
-	debug     bool
+	// maxPacketSize limits the UDP payload of one IPFIX packet, in bytes.
+	maxPacketSize uint
+	debug         bool
 }
 
 // debugEnabled gates verbose logging; set once from the -debug flag in run().
@@ -109,6 +117,7 @@ func parseFlags() config {
 	flag.StringVar(&cfg.direction, "direction", "ingress", "TC hook direction: ingress or egress")
 	flag.DurationVar(&cfg.interval, "interval", 10*time.Second, "flow map polling interval")
 	flag.UintVar(&cfg.maxFlows, "max-flows", 10000, "maximum number of flow entries kept in the eBPF LRU map")
+	flag.UintVar(&cfg.maxPacketSize, "max-packet-size", defaultPacketSize, "maximum UDP payload size of an IPFIX packet in bytes")
 	flag.BoolVar(&cfg.debug, "debug", false, "enable verbose debug logging")
 	flag.Parse()
 	return cfg
@@ -123,6 +132,9 @@ func run(ctx context.Context, cfg config) error {
 	}
 	if cfg.maxFlows > uint(maxMapEntries) {
 		return fmt.Errorf("max-flows must be <= %d", maxMapEntries)
+	}
+	if cfg.maxPacketSize < minPacketSize || cfg.maxPacketSize > maxPacketSize {
+		return fmt.Errorf("max-packet-size must be between %d and %d", minPacketSize, maxPacketSize)
 	}
 
 	debugEnabled = cfg.debug
@@ -231,19 +243,35 @@ func run(ctx context.Context, cfg config) error {
 			}
 
 			if len(records) > 0 {
-				for _, chunk := range chunkRecords(records) {
-					packet := encodeIPFIX(chunk, sequence)
-					sequence += uint32(len(chunk))
-					if _, err := conn.Write(packet); err != nil {
-						log.Printf("send IPFIX: %v", err)
-						break
-					}
-				}
+				sequence = sendRecords(conn, records, sequence, int(cfg.maxPacketSize))
 				debugf("exported %d flow records as IPFIX to %s, next sequence=%d",
 					len(records), cfg.collector, sequence)
 			}
 		}
 	}
+}
+
+// sendRecords exports records as IPFIX packets of at most maxPacketSize bytes
+// and returns the next sequence number. A failed write does not stop the rest of
+// the batch: on a connected UDP socket the error may belong to an earlier packet.
+// Failures are logged once per batch. The sequence also advances over failed
+// packets, so the collector can see the gap.
+func sendRecords(w io.Writer, records []flowRecord, sequence uint32, maxPacketSize int) uint32 {
+	chunks := chunkRecords(records, maxPacketSize)
+	failed := 0
+	var lastErr error
+	for _, chunk := range chunks {
+		packet := encodeIPFIX(chunk, sequence)
+		sequence += uint32(len(chunk))
+		if _, err := w.Write(packet); err != nil {
+			failed++
+			lastErr = err
+		}
+	}
+	if failed > 0 {
+		log.Printf("send IPFIX: %d of %d packets failed, last error: %v", failed, len(chunks), lastErr)
+	}
+	return sequence
 }
 
 func ensureClsact(link netlink.Link) error {
@@ -397,8 +425,8 @@ func encodeIPFIX(records []flowRecord, sequence uint32) []byte {
 	return buf.Bytes()
 }
 
-func chunkRecords(records []flowRecord) [][]flowRecord {
-	maxRecords := (maxUDPIPFIXLen - ipfixHeaderLen - ipfixSetHeaderLen - ipfixTemplateLen - ipfixSetHeaderLen) / ipfixFlowRecordLen
+func chunkRecords(records []flowRecord, maxPacketSize int) [][]flowRecord {
+	maxRecords := (maxPacketSize - ipfixOverheadLen) / ipfixFlowRecordLen
 	if len(records) <= maxRecords {
 		return [][]flowRecord{records}
 	}

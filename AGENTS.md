@@ -27,6 +27,7 @@ cd probe
 make generate   # compile bpf/probe.c and embed it via bpf2go
 make build      # build the Go loader
 go vet ./...
+go test ./...   # Linux only
 ```
 
 `bpf/probe.c` is self-contained (`bpf/bpf_probe.h`) and must stay free of libbpf
