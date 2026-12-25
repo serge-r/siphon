@@ -69,6 +69,9 @@ Flags:
 - `-direction`: `ingress` or `egress`.
 - `-interval`: eBPF map polling interval.
 - `-max-flows`: maximum number of flow entries in the LRU eBPF map.
+- `-max-packet-size`: maximum UDP payload of an IPFIX packet in bytes, 1400 by
+  default. Keep it below the path MTU: losing one IP fragment loses the whole
+  packet. For the systemd service, set it through `SIPHON_PROBE_EXTRA_ARGS`.
 - `-collector`: UDP address of the IPFIX collector.
 - `-debug`: enable verbose debug logging (map metadata at startup, plus
   per-interval drained/exported flow counts and each flow's 5-tuple).
