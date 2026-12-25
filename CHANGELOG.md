@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-25
+
 ### Added
 - **probe:** the new `-max-packet-size` flag limits the UDP payload of an IPFIX
   packet, 1400 bytes by default.
